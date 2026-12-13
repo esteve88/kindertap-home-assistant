@@ -56,6 +56,11 @@ The Crescere Insieme icon appears in the diary header. Home Assistant 2026.3 and
 newer also use the bundled icon and logo in integration settings. The brand
 images come from the [Crescere Insieme parent portal](https://crescereinsieme.kindertap.com/).
 
+HACS can show a placeholder before installation or after removal. Its list
+looks up integration icons through Home Assistant Brands. Kindertap’s icon is
+bundled with the integration and becomes available to Home Assistant after
+installation and restart.
+
 ## Uninstall and reinstall from scratch
 
 Remove the Home Assistant integration before removing its code through HACS.
