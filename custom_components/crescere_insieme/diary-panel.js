@@ -1,4 +1,5 @@
 const DOMAIN = "crescere_insieme";
+const PHOTO_PATH = "/api/crescere_insieme/photos";
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -24,6 +25,7 @@ class KindertapDiaryPanel extends HTMLElement {
         header { display: flex; align-items: center; gap: 12px; min-height: 56px;
           padding: 0 16px; background: var(--app-header-background-color);
           color: var(--app-header-text-color); }
+        .brand { width: 36px; height: 36px; object-fit: contain; }
         h1 { margin: 0; font-size: 20px; font-weight: 500; }
         main { max-width: 720px; margin: auto; padding: 20px; }
         form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
@@ -33,6 +35,7 @@ class KindertapDiaryPanel extends HTMLElement {
           border-radius: 6px; min-height: 42px; padding: 0 10px; }
         button { cursor: pointer; color: var(--text-primary-color, white);
           background: var(--primary-color); }
+        #download { color: var(--primary-color); background: var(--card-background-color); }
         button:disabled { opacity: .6; cursor: default; }
         section { margin: 14px 0; padding: 14px 16px; background: var(--card-background-color);
           border: 1px solid var(--divider-color); border-radius: 10px; white-space: pre-line; }
@@ -41,20 +44,29 @@ class KindertapDiaryPanel extends HTMLElement {
         li + li { margin-top: 6px; }
         #message { color: var(--secondary-text-color); }
       </style>
-      <header><ha-menu-button></ha-menu-button><h1>Kindertap Diary</h1></header>
+      <header>
+        <ha-menu-button></ha-menu-button>
+        <img class="brand" src="/kindertap-diary/crescere-insieme.png" alt="Crescere Insieme">
+        <h1>Kindertap Diary</h1>
+      </header>
       <main>
         <form>
           <label>Child<select name="child"></select></label>
           <label>Diary date<input name="day" type="date" required></label>
           <button type="submit">Load diary</button>
+          <button id="download" type="button">Download photos</button>
         </form>
         <p id="message" role="status" aria-live="polite"></p>
+        <p id="photo-status" role="status" aria-live="polite"></p>
         <div id="diary"></div>
       </main>`;
     this.form = this.shadowRoot.querySelector("form");
     this.child = this.form.elements.namedItem("child");
     this.day = this.form.elements.namedItem("day");
     this.button = this.form.querySelector("button");
+    this.download = this.shadowRoot.getElementById("download");
+    this.photoStatus = this.shadowRoot.getElementById("photo-status");
+    this.download.addEventListener("click", () => this.downloadPhotos());
     this.message = this.shadowRoot.getElementById("message");
     this.diary = this.shadowRoot.getElementById("diary");
     this.form.addEventListener("submit", (event) => {
@@ -63,6 +75,7 @@ class KindertapDiaryPanel extends HTMLElement {
     });
     this.child.addEventListener("change", () => {
       this.error = "";
+      this.photoStatus.textContent = "";
       this.lastState = undefined;
       this.sync();
     });
@@ -94,6 +107,7 @@ class KindertapDiaryPanel extends HTMLElement {
     }
     const selected = states[this.child.value];
     this.button.disabled = !selected || this.loading;
+    this.download.disabled = !selected || this.loading || this.downloading;
     this.day.disabled = !selected || this.loading;
     this.child.disabled = !selected || this.loading;
     if (selected !== this.lastState) {
@@ -124,6 +138,41 @@ class KindertapDiaryPanel extends HTMLElement {
       this.error = error?.message || "Could not load the diary for that date.";
     } finally {
       this.loading = false;
+      this.sync();
+    }
+  }
+
+  async downloadPhotos() {
+    if (this.downloading || !this.lastState || !this.form.reportValidity()) return;
+    const day = this.day.value;
+    const params = new URLSearchParams({ child_id: this.lastState.attributes.child_id, date: day });
+    this.downloading = true;
+    this.photoStatus.textContent = "Preparing photo ZIP…";
+    this.sync();
+    try {
+      const response = await this.homeAssistant.fetchWithAuth(`${PHOTO_PATH}?${params}`);
+      if (response.status === 404) {
+        this.photoStatus.textContent = "No downloadable photos for this child and date.";
+        return;
+      }
+      if (!response.ok) {
+        if (response.status === 413) throw new Error("The photos exceed the ZIP download size limit.");
+        if (response.status === 429) throw new Error("A photo download is already running. Try again shortly.");
+        throw new Error((await response.text()) || "Could not download photos.");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `kindertap-photos-${day}.zip`;
+      this.shadowRoot.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      this.photoStatus.textContent = "ZIP sent to your browser.";
+    } catch (error) {
+      this.photoStatus.textContent = error?.message || "Could not download photos.";
+    } finally {
+      this.downloading = false;
       this.sync();
     }
   }

@@ -7,10 +7,12 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
+from .photos import DiaryPhotosView
 
 PANEL_PATH = "kindertap-diary"
 PANEL_ELEMENT = "kindertap-diary-panel"
-PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.2.js"
+PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.3.js"
+PANEL_LOGO = f"/{PANEL_PATH}/crescere-insieme.png"
 PANEL_ASSET_REGISTERED = f"{DOMAIN}_panel_asset_registered"
 
 
@@ -20,10 +22,14 @@ async def async_register_diary_panel(hass: HomeAssistant) -> None:
         return
 
     if PANEL_ASSET_REGISTERED not in hass.data:
-        source = Path(__file__).with_name("diary-panel.js")
+        package = Path(__file__).parent
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(PANEL_MODULE, str(source), True)]
+            [
+                StaticPathConfig(PANEL_MODULE, str(package / "diary-panel.js"), True),
+                StaticPathConfig(PANEL_LOGO, str(package / "brand" / "icon.png"), True),
+            ]
         )
+        hass.http.register_view(DiaryPhotosView(hass))
         hass.data[PANEL_ASSET_REGISTERED] = True
 
     await panel_custom.async_register_panel(

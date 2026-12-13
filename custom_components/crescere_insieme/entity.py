@@ -1,11 +1,10 @@
 """Shared setup and identity for child entities."""
 
-from hashlib import sha256
-
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DiaryCoordinator
+from .const import child_unique_id
 
 
 def add_child_entities(entry, async_add_entities, entities_for_child):
@@ -36,8 +35,7 @@ class ChildEntity(CoordinatorEntity[DiaryCoordinator]):
         super().__init__(coordinator)
         self._child_id = child_id
         self._attr_name = f"{coordinator.data[child_id].label} {name}"
-        child_key = sha256(child_id.encode()).hexdigest()
-        self._attr_unique_id = f"{child_key}_{metric}"
+        self._attr_unique_id = child_unique_id(child_id, metric)
 
     @property
     def available(self):

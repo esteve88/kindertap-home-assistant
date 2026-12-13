@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientSession
+from yarl import URL
 
 API = "https://api.kindertap.com/v1"
 DEFAULT_PORTAL = "https://crescereinsieme.kindertap.com"
@@ -167,6 +168,45 @@ class KindertapClient:
         return parse_diary(await self._fetch(
             "diary", {"kid": child_id, "date": day, "device": "web-parent"}
         ))
+
+    def photo_cookies(self, url: URL):
+        """Use parent cookies only for Kindertap’s own media hosts."""
+        if PORTAL_HOST.fullmatch(url.host or ""):
+            return self._session.cookie_jar.filter_cookies(url)
+        return None
+
+    async def photo_urls(self, child_id: str, day: str) -> list[str]:
+        """Get original photos the parent portal allows the account to download."""
+        params = {"kid": child_id, "dateStart": day, "dateStop": day, "nextSeek": "", "limit": "50"}
+        seen_cursors = {""}
+        urls = {}
+        while True:
+            page = await self._fetch("mediasDocs", params)
+            if not isinstance(page, dict) or not isinstance(page.get("medias"), list):
+                raise KindertapError("Kindertap returned an unexpected gallery format")
+            for item in page["medias"]:
+                if not isinstance(item, dict):
+                    raise KindertapError("Kindertap returned an unexpected gallery item")
+                media_type = str(item.get("mediaType", "")).lower()
+                if (
+                    not item.get("mediaDownload")
+                    or item.get("video")
+                    or media_type.startswith(("video", "audio", "document", "pdf"))
+                ):
+                    continue
+                url = item.get("file")
+                if not isinstance(url, str) or not url:
+                    raise KindertapError("An original photo link was missing from Kindertap")
+                urls.setdefault(str(item.get("id") or url), url)
+            if page.get("end"):
+                return list(urls.values())
+            cursor = page.get("nextSeek")
+            if not isinstance(cursor, (int, str)) or str(cursor) in seen_cursors:
+                raise KindertapError("Kindertap did not finish paging through the gallery")
+            if len(seen_cursors) >= 100:
+                raise KindertapError("The Kindertap gallery returned too many pages")
+            params["nextSeek"] = str(cursor)
+            seen_cursors.add(str(cursor))
 
 
 def _fields(**values) -> dict:

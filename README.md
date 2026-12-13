@@ -44,6 +44,19 @@ today's diary every five minutes. The bowel movement count and nap duration
 sensors always show today's values for automations. A missing numeric
 observation appears as unknown.
 
+## Download the day's photos
+
+In **Kindertap Diary**, choose the child and date, then select **Download photos**.
+Your browser saves one ZIP of the original photos that the Kindertap parent
+gallery allows you to download. The export includes all gallery pages for that
+date and skips videos. The photos are delivered to your browser without adding
+them to Home Assistant media storage or Recorder. Archives are limited to
+250 MiB, with up to 30 MiB per photo.
+
+The Crescere Insieme icon appears in the diary header. Home Assistant 2026.3 and
+newer also use the bundled icon and logo in integration settings. The brand
+images come from the [Crescere Insieme parent portal](https://crescereinsieme.kindertap.com/).
+
 ## Use the diary on another dashboard
 
 Under **Settings → Devices & services → Kindertap → Entities**, each child has
