@@ -11,7 +11,7 @@ from .photos import DiaryPhotosView
 
 PANEL_PATH = "kindertap-diary"
 PANEL_ELEMENT = "kindertap-diary-panel"
-PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.3.js"
+PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.4.js"
 PANEL_LOGO = f"/{PANEL_PATH}/crescere-insieme.png"
 PANEL_ASSET_REGISTERED = f"{DOMAIN}_panel_asset_registered"
 

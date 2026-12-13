@@ -175,11 +175,11 @@ class KindertapClient:
             return self._session.cookie_jar.filter_cookies(url)
         return None
 
-    async def photo_urls(self, child_id: str, day: str) -> list[str]:
-        """Get original photos the parent portal allows the account to download."""
+    async def gallery(self, child_id: str, day: str) -> dict[str, dict]:
+        """Get all viewable photos and their allowed originals for one day."""
         params = {"kid": child_id, "dateStart": day, "dateStop": day, "nextSeek": "", "limit": "50"}
         seen_cursors = {""}
-        urls = {}
+        photos = {}
         while True:
             page = await self._fetch("mediasDocs", params)
             if not isinstance(page, dict) or not isinstance(page.get("medias"), list):
@@ -187,19 +187,22 @@ class KindertapClient:
             for item in page["medias"]:
                 if not isinstance(item, dict):
                     raise KindertapError("Kindertap returned an unexpected gallery item")
-                media_type = str(item.get("mediaType", "")).lower()
-                if (
-                    not item.get("mediaDownload")
-                    or item.get("video")
-                    or media_type.startswith(("video", "audio", "document", "pdf"))
-                ):
+                if item.get("video") or item.get("mediaType") not in (None, "photo"):
                     continue
-                url = item.get("file")
-                if not isinstance(url, str) or not url:
-                    raise KindertapError("An original photo link was missing from Kindertap")
-                urls.setdefault(str(item.get("id") or url), url)
+                original = item.get("file")
+                thumbnail = item.get("fileS") or item.get("fileL") or original
+                if not isinstance(thumbnail, str) or not thumbnail:
+                    continue
+                preview = item.get("fileL") or original or thumbnail
+                photo_id = str(item.get("id") or len(photos) + 1)
+                photos.setdefault(photo_id, {
+                    "thumbnail": thumbnail,
+                    "preview": preview,
+                    "original": (original or preview) if item.get("mediaDownload") else None,
+                    "date": item.get("date"),
+                })
             if page.get("end"):
-                return list(urls.values())
+                return photos
             cursor = page.get("nextSeek")
             if not isinstance(cursor, (int, str)) or str(cursor) in seen_cursors:
                 raise KindertapError("Kindertap did not finish paging through the gallery")
