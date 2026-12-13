@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Crescere Insieme diary",
+        "description": "Place crescere_insieme_diary.json in your Home Assistant configuration directory, then submit to load it."
+      }
+    },
+    "error": {
+      "file_unavailable": "Home Assistant could not read the diary file.",
+      "invalid_diary": "The diary file does not match the supported JSON format."
+    },
+    "abort": {
+      "already_configured": "The diary integration is already configured."
+    }
+  }
+}

@@ -1,0 +1,16 @@
+get_diary:
+  name: Get nursery diary
+  description: Return the local diary entries for a child and date.
+  fields:
+    child_id:
+      name: Child ID
+      description: The local ID from the diary file.
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      description: Diary date in YYYY-MM-DD format.
+      required: true
+      selector:
+        date:

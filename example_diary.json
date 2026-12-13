@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "children": [
+    {
+      "id": "child-1",
+      "label": "Nursery",
+      "days": {
+        "2026-12-11": {
+          "arrival": "08:35",
+          "departure": "16:10",
+          "snacks": [
+            {
+              "period": "mattina",
+              "start": "09:15",
+              "end": "09:40",
+              "items": [
+                {
+                  "food": "Mela",
+                  "amount": "Tutto"
+                }
+              ]
+            }
+          ],
+          "activities": [
+            {
+              "name": "Lettura",
+              "start": "10:25",
+              "end": "10:50"
+            }
+          ],
+          "lunch": [
+            {
+              "start": "11:45",
+              "end": "12:15",
+              "items": [
+                {
+                  "food": "Riso",
+                  "amount": "Tutto"
+                },
+                {
+                  "food": "Piselli",
+                  "amount": "Poco"
+                }
+              ]
+            }
+          ],
+          "naps": [
+            {
+              "start": "12:50",
+              "end": "14:05"
+            }
+          ],
+          "nap_minutes": 75,
+          "diaper_changes": [
+            {
+              "time": "14:15",
+              "type": "bowel movement"
+            }
+          ],
+          "bowel_movements": 1,
+          "health": "No observations",
+          "communications": []
+        }
+      }
+    }
+  ]
+}
