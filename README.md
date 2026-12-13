@@ -31,8 +31,8 @@ version does not support.
 ## Browse the diary
 
 Open **Kindertap Diary** in the Home Assistant sidebar. Choose a child and
-date, then select **Load diary**. Attendance, meals, activities, naps, changes,
-and notes appear on the same page. The page shows a message if the portal
+date. Photos and diary entries load automatically. Attendance, meals, activities,
+naps, changes, and notes appear on the same page. The page shows a message if the portal
 returns an empty diary or the request fails.
 
 If you're upgrading an existing installation, download the update in HACS,

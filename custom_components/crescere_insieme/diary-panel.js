@@ -64,7 +64,7 @@ class KindertapDiaryPanel extends HTMLElement {
         <form>
           <label>Child<select name="child"></select></label>
           <label>Diary date<input name="day" type="date" required></label>
-          <button type="submit">Load diary</button>
+          <button type="submit" hidden>Retry diary</button>
           <button id="download" type="button">Download photos</button>
         </form>
         <p id="message" role="status" aria-live="polite"></p>
@@ -104,7 +104,15 @@ class KindertapDiaryPanel extends HTMLElement {
     this.dialog.addEventListener("close", () => {
       if (!this.dialog.open) this.clearPreview();
     });
-    this.day.addEventListener("change", () => this.syncGallery());
+    this.day.addEventListener("change", () => {
+      this.error = "";
+      this.photoStatus.textContent = "";
+      if (this.day.value) {
+        this.loadDiary();
+      } else {
+        this.sync();
+      }
+    });
     this.form.addEventListener("submit", (event) => {
       event.preventDefault();
       this.loadDiary();
@@ -142,22 +150,30 @@ class KindertapDiaryPanel extends HTMLElement {
       if (options.some(([id]) => id === previous)) this.child.value = previous;
     }
     const selected = states[this.child.value];
-    this.button.disabled = !selected || this.loading;
-    this.download.disabled = !selected || this.loading || this.downloading;
-    this.day.disabled = !selected || this.loading;
-    this.child.disabled = !selected || this.loading;
     if (selected !== this.lastState) {
       // Preserve an in-progress date edit when today's data is refreshed.
-      if (selected?.state !== this.lastState?.state || selected?.entity_id !== this.lastState?.entity_id) {
+      if (selected?.entity_id !== this.lastState?.entity_id ||
+          (!this.loading && selected?.state !== this.lastState?.state)) {
         this.day.value = /^\d{4}-\d{2}-\d{2}$/.test(selected?.state) ? selected.state : "";
       }
       this.lastState = selected;
-      this.renderEntries(selected?.attributes.entries);
     }
+    const day = this.day.value;
+    const displayed = day && selected?.state === day ? selected : undefined;
+    if (displayed !== this.lastRenderedDiary) {
+      this.lastRenderedDiary = displayed;
+      this.renderEntries(displayed?.attributes.entries);
+    }
+    this.button.hidden = !this.error;
+    this.button.disabled = !selected || !day || this.loading;
+    this.download.disabled = !selected || !day || this.downloading;
+    this.day.disabled = !selected || this.loading;
+    this.child.disabled = !selected || this.loading;
     if (this.isConnected) this.syncGallery();
     this.message.textContent = this.loading ? "Loading diary…" :
       this.error || (!selected ? "No diary is available. Check the Kindertap integration." :
-        selected.attributes.entry_status === "no_entries" ? "No Kindertap entries for this date." :
+        !day ? "Choose a diary date." : !displayed ? "Loading diary…" :
+          displayed.attributes.entry_status === "no_entries" ? "No Kindertap entries for this date." :
           `Showing diary for ${selected.state}`);
   }
 
