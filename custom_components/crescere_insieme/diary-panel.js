@@ -33,9 +33,8 @@ class KindertapDiaryPanel extends HTMLElement {
         input, select, button { font: inherit; color: var(--primary-text-color);
           background: var(--card-background-color); border: 1px solid var(--divider-color);
           border-radius: 6px; min-height: 42px; padding: 0 10px; }
-        button { cursor: pointer; color: var(--text-primary-color, white);
+        button { cursor: pointer; touch-action: manipulation; color: var(--text-primary-color, white);
           background: var(--primary-color); }
-        #download { color: var(--primary-color); background: var(--card-background-color); }
         button:disabled { opacity: .6; cursor: default; }
         section { margin: 14px 0; padding: 14px 16px; background: var(--card-background-color);
           border: 1px solid var(--divider-color); border-radius: 10px; white-space: pre-line; }
@@ -51,8 +50,10 @@ class KindertapDiaryPanel extends HTMLElement {
           border: 1px solid var(--divider-color); border-radius: 10px;
           background: var(--card-background-color); color: var(--primary-text-color); }
         dialog::backdrop { background: rgb(0 0 0 / 65%); }
-        dialog img { display: block; max-width: 100%; max-height: 72vh; margin: auto; object-fit: contain; }
+        dialog img { display: block; width: 100%; height: 100%; object-fit: contain; }
         dialog img[hidden] { display: none; }
+        .photo-stage { width: min(720px, 84vw); height: min(65vh, 620px); touch-action: pan-y pinch-zoom; }
+        .photo-stage img { user-select: none; -webkit-user-drag: none; }
         .photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
       </style>
       <header>
@@ -65,20 +66,21 @@ class KindertapDiaryPanel extends HTMLElement {
           <label>Child<select name="child"></select></label>
           <label>Diary date<input name="day" type="date" required></label>
           <button type="submit" hidden>Retry diary</button>
-          <button id="download" type="button">Download photos</button>
         </form>
         <p id="message" role="status" aria-live="polite"></p>
-        <p id="photo-status" role="status" aria-live="polite"></p>
         <h2>Photos</h2>
         <p id="gallery-status" role="status" aria-live="polite"></p>
         <div id="gallery"></div>
         <div id="diary"></div>
         <dialog aria-label="Photo preview">
-          <img alt="Full-size nursery photo">
-          <p id="preview-status" role="status"></p>
+          <div class="photo-stage">
+            <img alt="Full-size nursery photo" draggable="false">
+            <p id="preview-status" role="status"></p>
+          </div>
           <div class="photo-actions">
-            <time></time>
-            <button type="button" id="original">Download photo</button>
+            <button type="button" id="previous-photo" aria-label="Previous photo">Previous</button>
+            <span id="photo-position" aria-live="polite"></span>
+            <button type="button" id="next-photo" aria-label="Next photo">Next</button>
             <button type="button" id="close-preview">Close</button>
           </div>
         </dialog>
@@ -87,9 +89,6 @@ class KindertapDiaryPanel extends HTMLElement {
     this.child = this.form.elements.namedItem("child");
     this.day = this.form.elements.namedItem("day");
     this.button = this.form.querySelector("button");
-    this.download = this.shadowRoot.getElementById("download");
-    this.photoStatus = this.shadowRoot.getElementById("photo-status");
-    this.download.addEventListener("click", () => this.downloadPhotos());
     this.message = this.shadowRoot.getElementById("message");
     this.diary = this.shadowRoot.getElementById("diary");
     this.gallery = this.shadowRoot.getElementById("gallery");
@@ -98,15 +97,23 @@ class KindertapDiaryPanel extends HTMLElement {
     this.dialog = this.shadowRoot.querySelector("dialog");
     this.fullPhoto = this.dialog.querySelector("img");
     this.previewStatus = this.shadowRoot.getElementById("preview-status");
-    this.original = this.shadowRoot.getElementById("original");
-    this.original.addEventListener("click", () => this.downloadOriginal());
+    this.previous = this.shadowRoot.getElementById("previous-photo");
+    this.next = this.shadowRoot.getElementById("next-photo");
+    this.position = this.shadowRoot.getElementById("photo-position");
+    this.previous.addEventListener("click", () => this.movePhoto(-1));
+    this.next.addEventListener("click", () => this.movePhoto(1));
+    this.dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      this.movePhoto(event.key === "ArrowLeft" ? -1 : 1);
+    });
+    this.enablePhotoSwipe(this.dialog.querySelector(".photo-stage"));
     this.shadowRoot.getElementById("close-preview").addEventListener("click", () => this.dialog.close());
     this.dialog.addEventListener("close", () => {
       if (!this.dialog.open) this.clearPreview();
     });
     this.day.addEventListener("change", () => {
       this.error = "";
-      this.photoStatus.textContent = "";
       if (this.day.value) {
         this.loadDiary();
       } else {
@@ -119,7 +126,6 @@ class KindertapDiaryPanel extends HTMLElement {
     });
     this.child.addEventListener("change", () => {
       this.error = "";
-      this.photoStatus.textContent = "";
       this.lastState = undefined;
       this.sync();
     });
@@ -166,7 +172,6 @@ class KindertapDiaryPanel extends HTMLElement {
     }
     this.button.hidden = !this.error;
     this.button.disabled = !selected || !day || this.loading;
-    this.download.disabled = !selected || !day || this.downloading;
     this.day.disabled = !selected || this.loading;
     this.child.disabled = !selected || this.loading;
     if (this.isConnected) this.syncGallery();
@@ -252,7 +257,7 @@ class KindertapDiaryPanel extends HTMLElement {
           this.loadThumbnail(entry.target, images.get(entry.target), selection, signal);
         }
       }, { rootMargin: "200px" });
-      for (const photo of photos) {
+      for (const [index, photo] of photos.entries()) {
         const time = this.photoTime(photo.date);
         const tile = element("button", "");
         tile.type = "button";
@@ -260,7 +265,7 @@ class KindertapDiaryPanel extends HTMLElement {
         const image = element("img", "");
         image.alt = time ? `Photo at ${time}` : "Nursery photo";
         tile.append(image, element("span", time || "Time unavailable"));
-        tile.addEventListener("click", () => this.openPreview(selection, photo, time));
+        tile.addEventListener("click", () => this.openPreview(selection, photos, index));
         this.gallery.append(tile);
         images.set(image, photo.id);
         this.thumbnailObserver.observe(image);
@@ -300,6 +305,7 @@ class KindertapDiaryPanel extends HTMLElement {
   }
 
   clearPreview() {
+    this.activePhoto = undefined;
     this.previewRequest?.abort();
     if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
     this.previewUrl = undefined;
@@ -307,14 +313,41 @@ class KindertapDiaryPanel extends HTMLElement {
     this.fullPhoto.hidden = true;
   }
 
-  async openPreview(selection, photo, time) {
+  enablePhotoSwipe(stage) {
+    let start;
+    stage.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    stage.addEventListener("pointercancel", () => { start = undefined; });
+    stage.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== start?.id) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      start = undefined;
+      if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        this.movePhoto(dx < 0 ? 1 : -1);
+      }
+    });
+  }
+
+  movePhoto(offset) {
+    if (!this.dialog.open || !this.activePhoto) return;
+    const { selection, photos, index } = this.activePhoto;
+    const target = index + offset;
+    if (target >= 0 && target < photos.length) this.openPreview(selection, photos, target);
+  }
+
+  async openPreview(selection, photos, index) {
     this.clearPreview();
-    this.activePhoto = { selection, photo };
+    this.activePhoto = { selection, photos, index };
+    const photo = photos[index];
     this.previewRequest = new AbortController();
     const { signal } = this.previewRequest;
-    this.dialog.querySelector("time").textContent = time;
-    this.original.hidden = !photo.download;
-    this.original.disabled = false;
+    const time = this.photoTime(photo.date);
+    this.position.textContent = details(`${index + 1} of ${photos.length}`, time);
+    this.previous.disabled = index === 0;
+    this.next.disabled = index === photos.length - 1;
     this.previewStatus.textContent = "Loading photo…";
     if (!this.dialog.open) this.dialog.showModal();
     try {
@@ -330,69 +363,6 @@ class KindertapDiaryPanel extends HTMLElement {
       this.previewStatus.textContent = "";
     } catch (error) {
       if (!signal.aborted) this.previewStatus.textContent = error.message || "Could not open photo.";
-    }
-  }
-
-  async downloadOriginal() {
-    const { selection, photo } = this.activePhoto;
-    const { signal } = this.previewRequest;
-    this.original.disabled = true;
-    try {
-      const response = await this.homeAssistant.fetchWithAuth(
-        this.photoParams("original", selection, photo.id), { signal }
-      );
-      if (!response.ok) throw new Error(await response.text());
-      const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1];
-      const blob = await response.blob();
-      if (signal.aborted) return;
-      this.saveFile(blob, filename || `kindertap-photo-${selection.day}`);
-      this.previewStatus.textContent = "Photo sent to your browser.";
-    } catch (error) {
-      if (!signal.aborted) this.previewStatus.textContent = error.message || "Could not download photo.";
-    } finally {
-      if (!signal.aborted) this.original.disabled = false;
-    }
-  }
-
-  saveFile(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    this.shadowRoot.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-
-  async downloadPhotos() {
-    if (this.downloading || !this.lastState || !this.form.reportValidity()) return;
-    const day = this.day.value;
-    const params = new URLSearchParams({ child_id: this.lastState.attributes.child_id, date: day });
-    this.downloading = true;
-    this.photoStatus.textContent = "Preparing photo ZIP…";
-    this.sync();
-    try {
-      const response = await this.homeAssistant.fetchWithAuth(`${PHOTO_PATH}?${params}`);
-      if (response.status === 404) {
-        this.photoStatus.textContent = "No downloadable photos for this child and date.";
-        return;
-      }
-      if (!response.ok) {
-        if (response.status === 413) throw new Error("The photos exceed the ZIP download size limit.");
-        if (response.status === 429) throw new Error("A photo download is already running. Try again shortly.");
-        throw new Error((await response.text()) || "Could not download photos.");
-      }
-      const skipped = Number(response.headers.get("X-Kindertap-Skipped-Photos"));
-      this.saveFile(await response.blob(), `kindertap-photos-${day}.zip`);
-      this.photoStatus.textContent = skipped
-        ? `ZIP saved with ${skipped} unavailable photos. Details are included in the ZIP.`
-        : "ZIP sent to your browser.";
-    } catch (error) {
-      this.photoStatus.textContent = error?.message || "Could not download photos.";
-    } finally {
-      this.downloading = false;
-      this.sync();
     }
   }
 

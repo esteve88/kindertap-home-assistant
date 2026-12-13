@@ -1,6 +1,6 @@
 """Serve Kindertap gallery photos through authenticated Home Assistant."""
 
-from asyncio import Lock, Semaphore
+from asyncio import Lock, Semaphore, current_task, gather
 from contextlib import asynccontextmanager
 from datetime import date
 from ipaddress import ip_address
@@ -138,6 +138,19 @@ class DiaryPhotosView(HomeAssistantView):
         self._gallery_lock = Lock()
         self._image_slots = Semaphore(4)
         self._galleries = {}
+        self._requests = set()
+        self.active = True
+
+    async def async_stop(self):
+        """Close in-flight requests and discard cached account data on unload."""
+        self.active = False
+        requests = tuple(self._requests)
+        for task in requests:
+            task.cancel()
+        if requests:
+            await gather(*requests, return_exceptions=True)
+        self._galleries.clear()
+
 
     def _client(self, request, child_id):
         registry = entity_registry.async_get(self.hass)
@@ -171,6 +184,16 @@ class DiaryPhotosView(HomeAssistantView):
             return photos
 
     async def get(self, request: web.Request) -> web.StreamResponse:
+        if not self.active:
+            raise web.HTTPNotFound(text="Diary unavailable")
+        task = current_task()
+        self._requests.add(task)
+        try:
+            return await self._get(request)
+        finally:
+            self._requests.discard(task)
+
+    async def _get(self, request: web.Request) -> web.StreamResponse:
         child_id = request.query.get("child_id", "")
         day = request.query.get("date", "")
         try:

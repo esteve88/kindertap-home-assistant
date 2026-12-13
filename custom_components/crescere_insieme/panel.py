@@ -4,16 +4,16 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .photos import DiaryPhotosView
 
 PANEL_PATH = "kindertap-diary"
 PANEL_ELEMENT = "kindertap-diary-panel"
-PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.5.js"
+PANEL_MODULE = f"/{PANEL_PATH}/panel-0.2.6.js"
 PANEL_LOGO = f"/{PANEL_PATH}/crescere-insieme.png"
-PANEL_ASSET_REGISTERED = f"{DOMAIN}_panel_asset_registered"
+PANEL_PHOTOS_VIEW = f"{DOMAIN}_panel_photos_view"
 
 
 async def async_register_diary_panel(hass: HomeAssistant) -> None:
@@ -21,7 +21,7 @@ async def async_register_diary_panel(hass: HomeAssistant) -> None:
     if "frontend" not in hass.config.components:
         return
 
-    if PANEL_ASSET_REGISTERED not in hass.data:
+    if PANEL_PHOTOS_VIEW not in hass.data:
         package = Path(__file__).parent
         await hass.http.async_register_static_paths(
             [
@@ -29,8 +29,11 @@ async def async_register_diary_panel(hass: HomeAssistant) -> None:
                 StaticPathConfig(PANEL_LOGO, str(package / "brand" / "icon.png"), True),
             ]
         )
-        hass.http.register_view(DiaryPhotosView(hass))
-        hass.data[PANEL_ASSET_REGISTERED] = True
+        view = DiaryPhotosView(hass)
+        hass.http.register_view(view)
+        hass.data[PANEL_PHOTOS_VIEW] = view
+    else:
+        hass.data[PANEL_PHOTOS_VIEW].active = True
 
     await panel_custom.async_register_panel(
         hass,
@@ -42,8 +45,8 @@ async def async_register_diary_panel(hass: HomeAssistant) -> None:
     )
 
 
-@callback
-def async_remove_diary_panel(hass: HomeAssistant) -> None:
+async def async_remove_diary_panel(hass: HomeAssistant) -> None:
     """Remove the sidebar view when the integration is unloaded."""
-    if PANEL_ASSET_REGISTERED in hass.data:
+    if view := hass.data.get(PANEL_PHOTOS_VIEW):
+        await view.async_stop()
         frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)

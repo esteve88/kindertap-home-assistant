@@ -9,9 +9,10 @@ from pathlib import Path
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_URL, Platform
+from homeassistant.const import ATTR_ENTITY_ID, CONF_URL, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -154,7 +155,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the sensors and history lookup."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    async_remove_diary_panel(hass)
+    await async_remove_diary_panel(hass)
     hass.services.async_remove(DOMAIN, "get_diary")
     hass.services.async_remove(DOMAIN, "select_diary_date")
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Purge this entry’s recorded history before Home Assistant removes its entities."""
+    if not hass.services.has_service("recorder", "purge_entities"):
+        return
+    registry = entity_registry.async_get(hass)
+    entities = entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
+    if entities:
+        await hass.services.async_call(
+            "recorder",
+            "purge_entities",
+            {ATTR_ENTITY_ID: [entity.entity_id for entity in entities]},
+            blocking=True,
+        )

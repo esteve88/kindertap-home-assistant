@@ -44,24 +44,39 @@ today's diary every five minutes. The bowel movement count and nap duration
 sensors always show today's values for automations. A missing numeric
 observation appears as unknown.
 
-## Browse and download photos
+## Browse photos
 
 Choose the child and date in **Kindertap Diary**. The gallery shows each photo
-with its time when Kindertap provides one. Tap a thumbnail to open a large
-preview. In the preview, **Download photo** saves the original when your parent
-account has download permission.
-
-Select **Download photos** to save one ZIP for the day. The ZIP includes
-downloadable originals from all gallery pages. If some sources fail, the
-successful photos are saved with a `photos-not-downloaded.txt` report. The
-archive is limited to 250 MiB of photo data, with up to 30 MiB per photo.
-The gallery and downloads use your existing Home Assistant and Kindertap
-permissions. Photos are sent to your browser without adding them to Home
-Assistant media storage or Recorder.
+with its time when Kindertap provides one. Tap a thumbnail to open the viewer.
+Swipe left or right, use **Previous** and **Next**, or press the left and right
+arrow keys to browse without closing the viewer. Photos are sent to your browser
+without adding them to Home Assistant media storage or Recorder.
 
 The Crescere Insieme icon appears in the diary header. Home Assistant 2026.3 and
 newer also use the bundled icon and logo in integration settings. The brand
 images come from the [Crescere Insieme parent portal](https://crescereinsieme.kindertap.com/).
+
+## Uninstall and reinstall from scratch
+
+Remove the Home Assistant integration before removing its code through HACS.
+
+1. Go to **Settings → Devices & services → Kindertap** and choose **Delete** on
+   the integration entry. Home Assistant removes its saved configuration,
+   including the credentials, and removes its entity registrations. Kindertap
+   clears its in-memory photo cache and asks Recorder, when enabled, to purge
+   the history of the entities attached to that entry.
+2. In **HACS → Kindertap**, open the menu and choose **Remove** to remove the
+   installed integration files. Restart Home Assistant to unload the package
+   and its HTTP routes from the running process.
+3. To reinstall, download Kindertap through HACS again, restart Home Assistant,
+   and add the integration with your parent credentials.
+
+Backups made before removal can still contain configuration and diary history.
+Browser downloads from earlier versions, dashboard edits you made yourself, and
+any legacy `crescere_insieme_diary.json` file you created are separate files and
+need to be removed where you saved them. Recorder removal is scoped to the
+current registered entities. Home Assistant manages its own logs, database
+storage, and temporary metadata for removed entities.
 
 ## Use the diary on another dashboard
 
