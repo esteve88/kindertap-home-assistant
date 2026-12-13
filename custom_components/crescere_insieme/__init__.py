@@ -1,6 +1,8 @@
 """Read-only Home Assistant integration for the Crescere Insieme diary."""
 
-from datetime import date, timedelta
+from asyncio import Lock
+from datetime import date as Date
+from datetime import timedelta
 import logging
 from pathlib import Path
 
@@ -18,7 +20,7 @@ from .config_flow import create_client
 from .const import DIARY_FILENAME, DOMAIN
 from .diary import ChildDiary, load_diaries
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.DATE]
 LOGGER = logging.getLogger(__name__)
 
 
@@ -26,6 +28,55 @@ class DiaryCoordinator(DataUpdateCoordinator[dict[str, ChildDiary]]):
     """Refresh today’s diary for each child."""
 
     client = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.selected_diaries: dict[str, tuple[Date, dict | None]] = {}
+        self._selection_lock = Lock()
+
+    def selected_date(self, child_id: str) -> Date:
+        """Return the chosen date, or today while following the live diary."""
+        selection = self.selected_diaries.get(child_id)
+        return selection[0] if selection is not None else dt_util.now().date()
+
+    def selected_entries(self, child_id: str) -> dict | None:
+        """Return the diary shown on the dashboard for this child."""
+        selection = self.selected_diaries.get(child_id)
+        if selection is not None:
+            return selection[1]
+        return self.data[child_id].days.get(self.selected_date(child_id).isoformat())
+
+    async def async_read_diary(self, child_id: str, day: Date) -> dict | None:
+        """Read a date without changing which diary the dashboard shows."""
+        if not self.last_update_success:
+            raise HomeAssistantError("The diary is currently unavailable")
+        child = self.data.get(child_id)
+        if child is None:
+            raise HomeAssistantError("Unknown diary child ID")
+        day_key = day.isoformat()
+        if self.client is None:
+            return child.days.get(day_key)
+        try:
+            return await self.client.diary(child_id, day_key)
+        except InvalidAuth:
+            if self.config_entry is not None:
+                self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError("Kindertap sign-in needs attention") from None
+        except KindertapError:
+            raise HomeAssistantError("Kindertap could not load that diary date") from None
+
+    async def async_select_date(self, child_id: str, day: Date) -> None:
+        """Load a chosen date, or resume following today’s automatic updates."""
+        async with self._selection_lock:
+            today = dt_util.now().date()
+            if day > today:
+                raise HomeAssistantError("Choose today or an earlier diary date")
+            if day == today:
+                self.selected_diaries.pop(child_id, None)
+            else:
+                entries = await self.async_read_diary(child_id, day)
+                self.selected_diaries[child_id] = (day, entries)
+            self.async_update_listeners()
 
     async def _async_update_data(self) -> dict[str, ChildDiary]:
         if self.client is not None:
@@ -65,28 +116,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def get_diary(call: ServiceCall) -> dict:
-        if not coordinator.last_update_success:
-            raise HomeAssistantError("The diary is currently unavailable")
-        child_id = call.data["child_id"]
         day = call.data["date"]
-        child = coordinator.data.get(child_id)
-        if child is None:
-            raise HomeAssistantError("Unknown diary child ID")
         try:
-            if date.fromisoformat(day).isoformat() != day:
+            selected = Date.fromisoformat(day)
+            if selected.isoformat() != day:
                 raise ValueError
         except ValueError:
             raise HomeAssistantError("Use a date in YYYY-MM-DD format") from None
-        entries = child.days.get(day)
-        if coordinator.client is not None and day != dt_util.now().date().isoformat():
-            try:
-                entries = await coordinator.client.diary(child_id, day)
-            except InvalidAuth:
-                entry.async_start_reauth(hass)
-                raise HomeAssistantError("Kindertap sign-in needs attention") from None
-            except KindertapError:
-                raise HomeAssistantError("Kindertap could not load that diary date") from None
-        return {"date": day, "entries": entries}
+        return {
+            "date": day,
+            "entries": await coordinator.async_read_diary(call.data["child_id"], selected),
+        }
 
     hass.services.async_register(
         DOMAIN,

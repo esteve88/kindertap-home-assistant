@@ -28,15 +28,55 @@ The integration supports parent username and password sign-in. Accounts that
 require an interactive verification code, SPID, or CIE need a sign-in flow this
 version does not support.
 
-## Diary sensors
+## Browse the diary
 
-Home Assistant refreshes today’s diary every five minutes. Each child has a
-diary sensor with an `entries` attribute, a bowel movement count sensor, and a
-nap duration sensor. Diary entries can include arrival and departure, meal times
-and portions, activities, naps, diaper changes, and communications. A missing
-entry or numeric observation appears as unknown. Child labels use local aliases.
+Open **Settings → Devices & services → Kindertap → Entities**. Each child
+has a **Diary date** control and a **Diary** sensor, labeled with the first name
+returned by Kindertap. Existing entity IDs stay the same after an upgrade.
 
-To look up a different day, copy `child_id` from the diary sensor’s attributes
+1. Open **Diary date** and choose a day when the parent portal shows an entry.
+   This control can also be added to an Entities card on a dashboard.
+2. Open the **Diary** sensor for the same child. Its state is the selected date.
+   In **Developer tools → States**, look for the diary's `entries` attribute
+   and the `entry_status` field. `no_entries` means Kindertap returned no
+   visible records for that day.
+3. Choose today's date to return to the live diary. Historical selections stay
+   in memory until changed or until the integration reloads.
+
+Home Assistant refreshes today's diary every five minutes. The bowel movement
+count and nap duration sensors always show today's values for automations.
+A missing numeric observation appears as unknown.
+
+You can also add a **Markdown** card to display the selected day's attendance,
+meals, and activities. Set its content to the example below and replace
+`sensor.sample_diary` with the entity ID for your child.
+
+```jinja
+{% set diary = 'sensor.sample_diary' %}
+{% set entries = state_attr(diary, 'entries') %}
+### Diary · {{ states(diary) }}
+{% if entries %}
+{% if entries.arrival is defined %}**Arrival:** {{ entries.arrival }}{% endif %}
+{% if entries.departure is defined %}**Departure:** {{ entries.departure }}{% endif %}
+{% for key, label in [('snacks', 'Snack'), ('lunch', 'Lunch'), ('dinner', 'Dinner')] %}
+{% for meal in entries.get(key, []) %}
+**{{ label }}** {{ meal.get('start', '') }}{% if meal.get('end') %}–{{ meal.end }}{% endif %}
+{% for food in meal['items'] %}
+- {{ food.get('food', '') }}{% if food.get('amount') %} ({{ food.amount }}){% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% for activity in entries.get('activities', []) %}
+**Activity:** {{ activity.get('name', '') }} {{ activity.get('start', '') }}
+{% endfor %}
+{% elif state_attr(diary, 'entry_status') == 'no_entries' %}
+No diary entries for this date.
+{% else %}
+Diary unavailable.
+{% endif %}
+```
+
+To look up a date from a script or automation, copy `child_id` from the diary sensor’s attributes
 under **Developer tools → States**. Under **Developer tools → Actions**, switch
 to YAML mode and run the following with your child ID and date.
 
@@ -52,7 +92,7 @@ available diary. In an automation, set `response_variable` on the action to read
 the result in subsequent steps.
 
 Home Assistant stores the credentials in its integration configuration and may
-include them in backups. Diary attributes can also appear in Recorder history.
+include them in backups. Child names and diary attributes can also appear in Recorder history.
 You can [exclude the diary entities from Recorder](https://www.home-assistant.io/integrations/recorder/#configure-filter).
 
 - [HACS documentation](https://www.hacs.xyz/docs/faq/custom_repositories/)

@@ -153,12 +153,13 @@ class KindertapClient:
         children = await self._fetch("kids/", {"sons": "yes", "active": "yes"})
         if not isinstance(children, list) or any(not isinstance(child, dict) for child in children):
             raise KindertapError("Kindertap returned an unexpected child list")
+        visible = sorted(
+            (child for child in children if child.get("id") and child.get("allowedForDiary")),
+            key=lambda child: str(child["id"]),
+        )
         return {
-            str(child["id"]): f"Nursery child {index}"
-            for index, child in enumerate(sorted(
-                (child for child in children if child.get("id") and child.get("allowedForDiary")),
-                key=lambda child: str(child["id"]),
-            ), start=1)
+            str(child["id"]): (child.get("name") or "").strip() or f"Nursery child {index}"
+            for index, child in enumerate(visible, start=1)
         }
 
     async def diary(self, child_id: str, day: str) -> dict | None:
