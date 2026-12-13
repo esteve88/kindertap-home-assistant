@@ -69,4 +69,4 @@ class DiarySensor(CoordinatorEntity[DiaryCoordinator], SensorEntity):
             return None
         day = dt_util.now().date().isoformat()
         entries = self.coordinator.data[self._child_id].days.get(day)
-        return {"entries": entries} if entries is not None else None
+        return {"child_id": self._child_id, "entries": entries}

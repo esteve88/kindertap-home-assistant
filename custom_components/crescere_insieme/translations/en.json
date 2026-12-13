@@ -2,16 +2,33 @@
   "config": {
     "step": {
       "user": {
-        "title": "Crescere Insieme diary",
-        "description": "Place crescere_insieme_diary.json in your Home Assistant configuration directory, then submit to load it."
+        "title": "Connect Kindertap",
+        "description": "Use the parent credentials you use for your nursery’s Kindertap web portal.",
+        "data": {
+          "url": "Kindertap portal URL",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect Kindertap",
+        "data": {
+          "url": "Kindertap portal URL",
+          "username": "Username",
+          "password": "Password"
+        }
       }
     },
     "error": {
-      "file_unavailable": "Home Assistant could not read the diary file.",
-      "invalid_diary": "The diary file does not match the supported JSON format."
+      "invalid_url": "Enter a Kindertap portal hostname such as crescereinsieme.kindertap.com.",
+      "invalid_auth": "Kindertap rejected these credentials or the account is not a parent account.",
+      "mfa_required": "This Kindertap account requires interactive verification, which this integration does not support.",
+      "cannot_connect": "Could not read the diary from Kindertap. Check the portal URL and try again.",
+      "no_children": "This account has no active children with diary access."
     },
     "abort": {
-      "already_configured": "The diary integration is already configured."
+      "already_configured": "Kindertap is already configured.",
+      "reauth_successful": "Kindertap has been reconnected."
     }
   }
 }

@@ -1,9 +1,10 @@
 {
   "domain": "crescere_insieme",
-  "name": "Crescere Insieme",
+  "name": "Kindertap",
   "codeowners": [],
   "config_flow": true,
-  "documentation": "https://apps.apple.com/it/app/crescere-insieme-app/id6467977837",
-  "iot_class": "local_polling",
-  "version": "0.1.0"
+  "documentation": "https://github.com/esteve88/kindertap-home-assistant",
+  "iot_class": "cloud_polling",
+  "version": "0.2.0",
+  "issue_tracker": "https://github.com/esteve88/kindertap-home-assistant/issues"
 }

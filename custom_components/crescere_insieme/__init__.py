@@ -7,11 +7,14 @@ from pathlib import Path
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_URL, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
+from .api import InvalidAuth, KindertapError
+from .config_flow import create_client
 from .const import DIARY_FILENAME, DOMAIN
 from .diary import ChildDiary, load_diaries
 
@@ -20,9 +23,25 @@ LOGGER = logging.getLogger(__name__)
 
 
 class DiaryCoordinator(DataUpdateCoordinator[dict[str, ChildDiary]]):
-    """Refresh the local diary outside the event loop."""
+    """Refresh today’s diary for each child."""
+
+    client = None
 
     async def _async_update_data(self) -> dict[str, ChildDiary]:
+        if self.client is not None:
+            today = dt_util.now().date().isoformat()
+            try:
+                children = await self.client.children()
+                data = {}
+                for child_id, label in children.items():
+                    diary = await self.client.diary(child_id, today)
+                    data[child_id] = ChildDiary(label, {today: diary} if diary is not None else {})
+                return data
+            except InvalidAuth:
+                raise ConfigEntryAuthFailed("Kindertap sign-in needs attention") from None
+            except KindertapError:
+                raise UpdateFailed("Kindertap diary could not be refreshed") from None
+
         path = Path(self.hass.config.path(DIARY_FILENAME))
         try:
             return await self.hass.async_add_executor_job(load_diaries, path)
@@ -36,9 +55,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         LOGGER,
         name=DOMAIN,
-        update_interval=timedelta(minutes=1),
+        update_interval=timedelta(minutes=5 if CONF_URL in entry.data else 1),
         config_entry=entry,
     )
+    if CONF_URL in entry.data:
+        coordinator.client, _session = create_client(hass, entry.data)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -56,7 +77,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ValueError
         except ValueError:
             raise HomeAssistantError("Use a date in YYYY-MM-DD format") from None
-        return {"date": day, "entries": child.days.get(day)}
+        entries = child.days.get(day)
+        if coordinator.client is not None and day != dt_util.now().date().isoformat():
+            try:
+                entries = await coordinator.client.diary(child_id, day)
+            except InvalidAuth:
+                entry.async_start_reauth(hass)
+                raise HomeAssistantError("Kindertap sign-in needs attention") from None
+            except KindertapError:
+                raise HomeAssistantError("Kindertap could not load that diary date") from None
+        return {"date": day, "entries": entries}
 
     hass.services.async_register(
         DOMAIN,
