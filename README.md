@@ -18,17 +18,42 @@ The signed-in diary format and automatic authentication still need verification.
 
 ## Install and try the example
 
-1. Copy the included `custom_components/crescere_insieme` directory into your
-   Home Assistant configuration directory under `custom_components`.
-2. Copy `example_diary.json` into the configuration directory (next to
-   `configuration.yaml`) and name it `crescere_insieme_diary.json`. To see sample
-   values in the sensors, change the example date to today's date in Home
-   Assistant's time zone.
-3. Restart Home Assistant and add **Crescere Insieme** under **Settings →
-   Devices & services → Add integration**.
-4. Replace the sample file with your normalized diary. If a separate process
-   writes this file, have it write a temporary file in the same directory and
-   rename it over the previous snapshot when the write is complete.
+The integration was tested on Home Assistant Core 2024.12.5. You need write
+access to the Home Assistant configuration directory, the directory containing
+`configuration.yaml` (usually `/config` on Home Assistant OS).
+
+1. On GitHub, choose **Code → Download ZIP** and extract the archive.
+2. Copy the extracted `custom_components/crescere_insieme` directory into your
+   Home Assistant configuration directory. Create `custom_components` if needed.
+3. Copy `example_diary.json` next to `configuration.yaml` and rename the copy
+   to `crescere_insieme_diary.json`. To try today's sensors, change the example's
+   date key to today's date (`YYYY-MM-DD`) in Home Assistant's time zone.
+4. Restart Home Assistant. Open **Settings → Devices & services → Add integration**,
+   search for **Crescere Insieme**, and submit the setup dialog.
+5. Open the integration in **Devices & services** to find the diary, bowel
+   movement count, and nap duration sensors. Replace the sample with a local
+   snapshot of your diary when ready.
+
+Your Home Assistant configuration directory should look like this:
+
+```text
+configuration.yaml
+crescere_insieme_diary.json
+custom_components/
+└── crescere_insieme/
+    ├── __init__.py
+    └── manifest.json
+    …
+```
+
+If the integration is missing from the picker, verify the manifest path above
+and restart Home Assistant. If setup reports an unreadable file, verify the
+snapshot's name and that Home Assistant can read it. If the sensors are
+`unknown`, check whether the snapshot has an entry for today's date.
+
+If a separate process writes the snapshot, have it write a temporary file
+in the same directory and rename it over the previous snapshot when the
+write is complete.
 
 The integration checks the local file every minute. It adds a diary sensor, a
 bowel movement count sensor, and a nap duration sensor for each child. The diary
