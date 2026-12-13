@@ -30,22 +30,27 @@ version does not support.
 
 ## Browse the diary
 
-Open **Settings → Devices & services → Kindertap → Entities**. Each child
-has a **Diary date** control and a **Diary** sensor, labeled with the first name
-returned by Kindertap. Existing entity IDs stay the same after an upgrade.
+Open **Kindertap Diary** in the Home Assistant sidebar. Choose a child and
+date, then select **Load diary**. Attendance, meals, activities, naps, changes,
+and notes appear on the same page. The page shows a message if the portal
+returns an empty diary or the request fails.
 
-1. Open **Diary date** and choose a day when the parent portal shows an entry.
-   This control can also be added to an Entities card on a dashboard.
-2. Open the **Diary** sensor for the same child. Its state is the selected date.
-   In **Developer tools → States**, look for the diary's `entries` attribute
-   and the `entry_status` field. `no_entries` means Kindertap returned no
-   visible records for that day.
-3. Choose today's date to return to the live diary. Historical selections stay
-   in memory until changed or until the integration reloads.
+If you're upgrading an existing installation, download the update in HACS,
+restart Home Assistant, then refresh your Home Assistant page or app. Your
+Kindertap credentials and existing entity IDs carry over.
 
-Home Assistant refreshes today's diary every five minutes. The bowel movement
-count and nap duration sensors always show today's values for automations.
-A missing numeric observation appears as unknown.
+Choose today's date to return to the live diary. Home Assistant refreshes
+today's diary every five minutes. The bowel movement count and nap duration
+sensors always show today's values for automations. A missing numeric
+observation appears as unknown.
+
+## Use the diary on another dashboard
+
+Under **Settings → Devices & services → Kindertap → Entities**, each child has
+a **Diary date** control and a **Diary** sensor. Use the date entity to change
+the diary's selected day. In **Developer tools → States**, the diary's
+`entries` attribute contains the records, and `entry_status` shows whether the
+date has entries.
 
 You can also add a **Markdown** card to display the selected day's attendance,
 meals, and activities. Set its content to the example below and replace

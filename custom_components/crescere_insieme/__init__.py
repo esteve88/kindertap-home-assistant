@@ -19,9 +19,21 @@ from .api import InvalidAuth, KindertapError
 from .config_flow import create_client
 from .const import DIARY_FILENAME, DOMAIN
 from .diary import ChildDiary, load_diaries
+from .panel import async_register_diary_panel, async_remove_diary_panel
 
 PLATFORMS = [Platform.SENSOR, Platform.DATE]
 LOGGER = logging.getLogger(__name__)
+DIARY_SCHEMA = vol.Schema({vol.Required("child_id"): str, vol.Required("date"): str})
+
+
+def _service_date(value: str) -> Date:
+    try:
+        selected = Date.fromisoformat(value)
+        if selected.isoformat() != value:
+            raise ValueError
+        return selected
+    except ValueError:
+        raise HomeAssistantError("Use a date in YYYY-MM-DD format") from None
 
 
 class DiaryCoordinator(DataUpdateCoordinator[dict[str, ChildDiary]]):
@@ -117,24 +129,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def get_diary(call: ServiceCall) -> dict:
         day = call.data["date"]
-        try:
-            selected = Date.fromisoformat(day)
-            if selected.isoformat() != day:
-                raise ValueError
-        except ValueError:
-            raise HomeAssistantError("Use a date in YYYY-MM-DD format") from None
         return {
             "date": day,
-            "entries": await coordinator.async_read_diary(call.data["child_id"], selected),
+            "entries": await coordinator.async_read_diary(call.data["child_id"], _service_date(day)),
         }
 
+    async def select_diary_date(call: ServiceCall) -> None:
+        child_id = call.data["child_id"]
+        if child_id not in coordinator.data:
+            raise HomeAssistantError("Unknown diary child ID")
+        await coordinator.async_select_date(child_id, _service_date(call.data["date"]))
+
     hass.services.async_register(
-        DOMAIN,
-        "get_diary",
-        get_diary,
-        schema=vol.Schema({vol.Required("child_id"): str, vol.Required("date"): str}),
-        supports_response=SupportsResponse.ONLY,
+        DOMAIN, "get_diary", get_diary, schema=DIARY_SCHEMA, supports_response=SupportsResponse.ONLY
     )
+    hass.services.async_register(
+        DOMAIN, "select_diary_date", select_diary_date, schema=DIARY_SCHEMA
+    )
+    await async_register_diary_panel(hass)
     return True
 
 
@@ -142,5 +154,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the sensors and history lookup."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    async_remove_diary_panel(hass)
     hass.services.async_remove(DOMAIN, "get_diary")
+    hass.services.async_remove(DOMAIN, "select_diary_date")
     return True

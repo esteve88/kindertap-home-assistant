@@ -50,6 +50,7 @@ class DiarySensor(ChildEntity, SensorEntity):
         entries = self.coordinator.selected_entries(self._child_id)
         return {
             "child_id": self._child_id,
+            "child_name": self.coordinator.data[self._child_id].label,
             "entry_status": "available" if entries is not None else "no_entries",
             "entries": entries,
         }

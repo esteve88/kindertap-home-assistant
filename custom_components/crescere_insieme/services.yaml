@@ -14,3 +14,17 @@ get_diary:
       required: true
       selector:
         date:
+select_diary_date:
+  name: Select diary date
+  description: Show a different date in the selected child’s diary.
+  fields:
+    child_id:
+      name: Child ID
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
